@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore current and historical streamflow across the Bear River basin.">
+  <title>Bear River Expedition</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <style>
+    :root {
+      --ink:#173633;--muted:#667b77;--paper:#fff;--canvas:#eef3ef;--line:#d7e2dc;
+      --river:#2f7774;--river-dark:#195652;--below:#586f98;--normal:#3e7c5a;
+      --above:#b86d37;--unknown:#767b79;--shadow:0 14px 35px rgba(27,59,54,.08);--radius:18px;
+    }
+    *{box-sizing:border-box} body{margin:0;color:var(--ink);background:var(--canvas);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45}
+    button,select,input{font:inherit} button,select{color:inherit}
+    button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid rgba(47,119,116,.28);outline-offset:2px}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px clamp(18px,4vw,52px);color:#f8fbf9;background:#163f3b;border-bottom:4px solid #d1a766}
+    .brand{display:flex;align-items:center;gap:13px;min-width:0}.brand-mark{display:grid;width:52px;height:52px;flex:0 0 auto;place-items:center;overflow:hidden;border-radius:16px;background:#f4ead5}.brand-mark svg{width:48px;height:48px}.brand-copy{min-width:0}.brand-copy h1{margin:0;font-family:Georgia,serif;font-size:clamp(1.25rem,3vw,1.8rem);letter-spacing:-.02em}.brand-copy p{margin:2px 0 0;color:#c9dcda;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase}
+    .refresh{display:flex;align-items:center;gap:9px;white-space:nowrap;color:#dce9e7;font-size:.83rem}.refresh-dot{width:8px;height:8px;border-radius:50%;background:#8ec5a5;box-shadow:0 0 0 4px rgba(142,197,165,.13)}
+    main{width:min(1520px,100%);margin:0 auto;padding:22px clamp(14px,3vw,38px) 44px}.prototype-note{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;padding:10px 14px;color:#664c24;background:#fff7e8;border:1px solid #ead6ae;border-radius:12px;font-size:.84rem}.prototype-note strong{color:#4e391a}.prototype-note span:last-child{color:#876f48}
+    .workspace{display:grid;grid-template-columns:minmax(185px,230px) minmax(420px,1fr) minmax(280px,355px);gap:16px;align-items:stretch}.card{background:var(--paper);border:1px solid rgba(196,211,204,.9);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .controls{padding:20px}.eyebrow{margin:0 0 6px;color:var(--river);font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.section-title{margin:0;font-family:Georgia,serif;font-size:1.2rem}.section-intro{margin:6px 0 19px;color:var(--muted);font-size:.83rem}.field{margin-top:17px}.field-label{display:block;margin-bottom:7px;font-size:.78rem;font-weight:750}
+    select{width:100%;padding:10px 34px 10px 11px;border:1px solid #cbd9d3;border-radius:10px;background:#fff;font-size:.84rem}.segmented{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:11px;background:#edf3f0}.segmented button{padding:8px 5px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-size:.78rem;font-weight:700}.segmented button.active{color:#fff;background:var(--river-dark);box-shadow:0 3px 9px rgba(25,86,82,.18)}.divider{height:1px;margin:20px 0;background:var(--line)}
+    .legend{display:grid;gap:10px;margin-top:12px}.legend-row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#4e6561;font-size:.76rem}.legend-name{display:flex;align-items:center;gap:8px}.legend-dot{width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px currentColor}.below{color:var(--below);background:var(--below)}.normal{color:var(--normal);background:var(--normal)}.above{color:var(--above);background:var(--above)}.unknown{color:var(--unknown);background:var(--unknown)}
+    .map-card{position:relative;min-height:570px;overflow:hidden;background:#dfe8e2}.map-toolbar{position:absolute;z-index:3;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}.map-pill{display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid rgba(190,207,199,.9);border-radius:11px;background:rgba(255,255,255,.93);box-shadow:0 6px 18px rgba(37,69,62,.09);font-size:.76rem;font-weight:700}.map-pill .count{color:var(--river)}.map-canvas{position:absolute;inset:0}.map-canvas svg{width:100%;height:100%;display:block}.map-zoom{position:absolute;z-index:3;left:14px;bottom:18px;display:grid;overflow:hidden;border:1px solid #c5d3cc;border-radius:10px;background:#fff}.map-zoom button{width:34px;height:34px;border:0;background:#fff;cursor:pointer;font-weight:700}.map-zoom button+button{border-top:1px solid var(--line)}
+    .detail{display:flex;flex-direction:column;padding:20px}.station-header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.status-badge{flex:0 0 auto;padding:5px 8px;color:#315a40;background:#e2f0e7;border:1px solid #b9d8c4;border-radius:999px;font-size:.7rem;font-weight:800}.station-name{margin:4px 0 2px;font-family:Georgia,serif;font-size:1.28rem;line-height:1.2}.station-id{color:var(--muted);font-size:.78rem}
+    .flow-reading{margin:20px 0;padding:16px;border-radius:14px;background:linear-gradient(135deg,#e6f1ef,#f5f8f6);border:1px solid #cfe0da}.flow-reading .label{color:var(--muted);font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em}.flow-value{margin:3px 0;font-family:Georgia,serif;font-size:2.3rem;line-height:1}.flow-value span{font-family:Inter,sans-serif;font-size:.82rem;font-weight:800}.flow-meta{margin:8px 0 0;color:#536a65;font-size:.74rem}.facts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fact{padding-bottom:10px;border-bottom:1px solid var(--line)}.fact dt{color:var(--muted);font-size:.7rem}.fact dd{margin:3px 0 0;font-size:.85rem;font-weight:750}.quality-note{display:flex;gap:9px;margin-top:17px;padding:10px;color:#685832;background:#fbf7e9;border-radius:10px;font-size:.74rem}.quality-icon{flex:0 0 auto;width:18px;height:18px;border-radius:50%;color:#fff;background:#a47c39;text-align:center;font-weight:800}.usgs-link{display:inline-flex;align-items:center;gap:6px;margin-top:auto;padding-top:18px;color:var(--river-dark);text-decoration:none;font-size:.8rem;font-weight:800}.usgs-link:hover{text-decoration:underline}
+    .analysis-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.75fr);gap:16px;margin-top:16px}.hydrograph{padding:20px}.card-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.card-header p{margin:4px 0 0;color:var(--muted);font-size:.78rem}.mini-select{width:auto;min-width:125px;padding-top:7px;padding-bottom:7px}.chart-wrap{position:relative;height:245px;margin-top:14px}.chart-wrap svg{width:100%;height:100%;overflow:visible}.chart-note{display:flex;justify-content:space-between;gap:12px;margin-top:5px;color:var(--muted);font-size:.7rem}
+    .side-stack{display:grid;gap:16px}.runoff,.compare{padding:18px}.runoff-date{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px}.runoff-date strong{font-family:Georgia,serif;font-size:1.25rem}.runoff-date span{color:var(--muted);font-size:.72rem}input[type=range]{width:100%;accent-color:var(--river)}.range-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:.66rem}.play-row{display:flex;gap:8px;margin-top:12px}.primary-button,.secondary-button{padding:9px 12px;border-radius:9px;cursor:pointer;font-size:.76rem;font-weight:800}.primary-button{color:#fff;background:var(--river-dark);border:1px solid var(--river-dark)}.secondary-button{color:var(--river-dark);background:#fff;border:1px solid #bfd1ca}.compare-slots{display:grid;gap:8px;margin-top:14px}.compare-slot{display:flex;align-items:center;gap:9px;padding:9px;border:1px dashed #b9ccc4;border-radius:10px;color:var(--muted);font-size:.74rem}.slot-number{display:grid;width:22px;height:22px;place-items:center;border-radius:50%;color:#fff;background:var(--river);font-size:.68rem;font-weight:800}.page-note{margin:18px 2px 0;color:var(--muted);font-size:.72rem;text-align:center}
+    @media(max-width:1080px){.workspace{grid-template-columns:210px minmax(390px,1fr)}.detail{grid-column:1/-1;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:18px;align-items:start}.flow-reading{margin:0}.usgs-link{margin:0;padding:0}.analysis-grid{grid-template-columns:1fr}.side-stack{grid-template-columns:1fr 1fr}}
+    @media(max-width:720px){.topbar{align-items:flex-start}.refresh{display:none}.prototype-note{align-items:flex-start;flex-direction:column;gap:3px}.workspace{grid-template-columns:1fr}.controls{order:1}.map-card{min-height:490px;order:2}.detail{order:3;grid-column:auto;display:flex}.side-stack{grid-template-columns:1fr}.card-header{flex-direction:column}.mini-select{width:100%}}
+    #map{position:absolute;inset:0;z-index:1;background:#dfe8e2}.leaflet-container{font-family:inherit}.leaflet-control-attribution{font-size:10px}.leaflet-popup-content{margin:12px 14px;line-height:1.35}.popup-name{margin:0 0 4px;font-weight:800;color:var(--ink)}.popup-meta{color:var(--muted);font-size:.72rem}.map-status{position:absolute;z-index:5;left:50%;top:50%;width:min(330px,calc(100% - 32px));padding:15px;transform:translate(-50%,-50%);border:1px solid #cad8d1;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 10px 28px rgba(25,55,50,.16);text-align:center;font-size:.8rem}.map-status[hidden]{display:none}.map-status strong{display:block;margin-bottom:4px}.map-status button{margin-top:10px}.loading-ring{width:22px;height:22px;margin:0 auto 9px;border:3px solid #d2e1dc;border-top-color:var(--river);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.helper-text{display:block;margin-top:6px;color:var(--muted);font-size:.68rem}.status-badge.historical{color:#5e6462;background:#eef0ef;border-color:#d3d8d5}.segmented button:disabled{cursor:not-allowed;opacity:.45}.map-pill.error{color:#7b3e2d;background:#fff1ec;border-color:#e3b7a9}
+    @media(max-width:420px){main{padding-left:10px;padding-right:10px}.brand-copy p{display:none}.map-card{min-height:430px}.facts{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M7 42c9-4 12-13 20-14 9-1 12 7 21 5 4-1 7-3 10-6v20H7Z" fill="#85b8b1"/><path d="M6 48c10-3 13-10 22-10 8 0 12 6 21 4 3-1 6-2 9-4" fill="none" stroke="#246d68" stroke-width="5" stroke-linecap="round"/><path d="M13 27 23 13l8 11 7-9 13 17" fill="#b9b08d" stroke="#6e785d" stroke-width="2"/><circle cx="47" cy="13" r="5" fill="#d4a85e"/></svg></div>
+      <div class="brand-copy"><h1>Bear River Expedition</h1><p>Explore the basin · Follow the flow</p></div>
+    </div>
+    <div class="refresh"><span class="refresh-dot"></span> <span id="refresh-text">Loading USGS data…</span></div>
+  </header>
+
+  <main>
+    <div class="prototype-note" role="status"><span><strong>Live basin map</strong> — boundary and gage locations load from USGS when the page opens.</span><span>Flow readings and hydrographs connect in Stage 3.</span></div>
+
+    <section class="workspace" aria-label="Gage exploration workspace">
+      <aside class="card controls">
+        <p class="eyebrow">Explore</p><h2 class="section-title">Find a gage</h2><p class="section-intro">Choose which stream sites appear on the basin map.</p>
+        <div class="field"><span class="field-label">Gage status</span><div class="segmented" aria-label="Gage status filter"><button id="recent-filter" class="active" type="button" aria-pressed="true">Recent</button><button id="all-filter" type="button" aria-pressed="false">All sites</button></div><span class="helper-text">Recent means discharge reported within the past six months.</span></div>
+        <label class="field field-label" for="gage-select">Selected gage</label><select id="gage-select" disabled><option>Loading gages…</option></select>
+        <label class="field field-label" for="year-select">Calendar year</label><select id="year-select"><option>2025</option><option>2024</option><option>2023</option></select>
+        <div class="divider"></div><p class="field-label">Site availability</p>
+        <div class="legend" aria-label="Map marker legend">
+          <div class="legend-row"><span class="legend-name"><span class="legend-dot normal"></span>Recent flow</span><span>6 months</span></div>
+          <div class="legend-row"><span class="legend-name"><span class="legend-dot unknown"></span>Historical site</span><span>Older</span></div>
+        </div>
+      </aside>
+
+      <section class="card map-card" aria-label="Interactive Bear River basin map">
+        <div class="map-toolbar"><div id="map-count" class="map-pill"><span class="count">—</span> loading gages</div><div class="map-pill">HUC 1601</div></div>
+        <div id="map" role="application" aria-label="Leaflet map of USGS stream gages in the Bear River basin"></div>
+        <div id="map-status" class="map-status" role="status"><div class="loading-ring" aria-hidden="true"></div><strong>Loading the Bear River basin</strong><span>Requesting the boundary and stream sites from USGS.</span></div>
+      </section>
+
+      <aside class="card detail" aria-label="Selected gage details">
+        <div class="station-header"><div><p class="eyebrow">Selected gage</p><h2 class="station-name">Bear River near Utah-Wyoming State Line</h2><div class="station-id">USGS 10011500</div></div><span class="status-badge">Normal</span></div>
+        <div class="flow-reading"><div class="label">Most recent flow</div><div class="flow-value">82.4 <span>CFS</span></div><p class="flow-meta">Observed May 18, 2026 · 10:30 AM MST</p></div>
+        <dl class="facts"><div class="fact"><dt>Drainage area</dt><dd>172 mi²</dd></div><div class="fact"><dt>Reading status</dt><dd>Provisional</dd></div><div class="fact"><dt>Annual mean</dt><dd>141 CFS</dd></div><div class="fact"><dt>Valid coverage</dt><dd>365 days</dd></div></dl>
+        <div class="quality-note"><span class="quality-icon">i</span><span>Provisional USGS readings may change after review. Missing periods appear as gaps.</span></div>
+        <a class="usgs-link" href="#">View on USGS Water Data <span aria-hidden="true">↗</span></a>
+      </aside>
+    </section>
+
+    <section class="analysis-grid" aria-label="Flow analysis tools">
+      <article class="card hydrograph">
+        <div class="card-header"><div><p class="eyebrow">Daily mean flow</p><h2 class="section-title">Past-year hydrograph</h2><p>May 19, 2025–May 18, 2026 · CFS</p></div><select class="mini-select" aria-label="Hydrograph date range"><option>Past year</option><option>Custom range</option></select></div>
+        <div class="chart-wrap"><svg viewBox="0 0 820 250" preserveAspectRatio="none" role="img" aria-label="Illustrative spring runoff hydrograph">
+          <g stroke="#dce5e0"><path d="M50 25H800M50 75H800M50 125H800M50 175H800M50 225H800"/></g><g fill="#72857f" font-family="Inter,sans-serif" font-size="11"><text x="8" y="29">400</text><text x="8" y="79">300</text><text x="8" y="129">200</text><text x="8" y="179">100</text><text x="27" y="229">0</text></g>
+          <path d="M50 207C90 202 112 206 150 194S215 189 248 174 305 133 340 91 392 37 420 52 465 114 505 145 566 167 610 181 685 194 735 198 775 196 800 193V225H50Z" fill="#d8ebe8"/><path d="M50 207C90 202 112 206 150 194S215 189 248 174 305 133 340 91 392 37 420 52 465 114 505 145 566 167 610 181 685 194 735 198 775 196 800 193" fill="none" stroke="#2f7774" stroke-width="4" stroke-linecap="round"/><path d="m512 145 15 7m8 6 18 6" stroke="#fff" stroke-width="8"/><g fill="#72857f" font-family="Inter,sans-serif" font-size="11"><text x="45" y="245">May</text><text x="180" y="245">Aug</text><text x="325" y="245">Nov</text><text x="470" y="245">Feb</text><text x="770" y="245">May</text></g>
+        </svg></div>
+        <div class="chart-note"><span>Hover or tap a point to inspect its value.</span><span>Gap shown where daily data is unavailable.</span></div>
+      </article>
+
+      <div class="side-stack">
+        <article class="card runoff"><p class="eyebrow">Season replay</p><h2 class="section-title">Spring runoff</h2><div class="runoff-date"><strong>May 18</strong><span>Day 49 of 92</span></div><input type="range" min="1" max="92" value="49" aria-label="Spring runoff date"><div class="range-labels"><span>Apr 1</span><span>Jun 30</span></div><div class="play-row"><button class="primary-button" type="button">▶ Play season</button><button class="secondary-button" type="button">Reset</button></div></article>
+        <article class="card compare"><p class="eyebrow">Follow the flood wave</p><h2 class="section-title">Compare two gages</h2><div class="compare-slots"><div class="compare-slot"><span class="slot-number">1</span><span>Select an upstream gage</span></div><div class="compare-slot"><span class="slot-number">2</span><span>Select a downstream gage</span></div></div></article>
+      </div>
+    </section>
+    <p class="page-note">For exploration of current and historical gage data. This app does not provide forecasts or operational alerts.</p>
+  </main>
+</body>
+</html>

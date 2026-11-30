@@ -36,7 +36,8 @@ This is to be an interactive map of USGS stream gages in the Bear River basin, w
 - For two selected gages on the same river, show their upstream and downstream hydrographs together on a shared time axis and indicate the time between their corresponding peaks as the flood wave travels downstream.
 - If coverage is below 300 valid days, display "Insufficient data."
 ## Look and feel
-Looks smooth, relaxing, using cool earth colors to match the idea of flowing water. Include a cartoon logo based on a part of the river as the title logo for the page. 
+Use clear, accessible marker colors for flow status that fit the cool earth-tone palette and remain easy to distinguish.
+Clean and professional, like a commercial engineering web app, with white cards, one accent color, and an example already loaded when it opens. Looks smooth, relaxing, using cool earth colors to match the idea of flowing water. Include a cartoon logo based on a part of the river as the title logo for the page. 
 
 ## Validation
 - Part 1 - Latest flow and drainage area: For each gage below, compare the app's latest flow and drainage area with its USGS Water Data page. Check the app and USGS page at approximately the same time, and record the check time because flow can change. Use CFS for flow and treat drainage areas as matching if they agree at the displayed precision.
