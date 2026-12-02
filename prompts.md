@@ -56,6 +56,8 @@ This file records the project-related requests and decisions from the conversati
 
 26. **Filter comparison choices by overlapping daily flow.** The user requested that downstream choices have daily-flow data within the upstream gage's selected range. The app checks for at least one shared date with valid daily mean discharge, refreshes choices when the upstream gage or range changes, and offers a retry if the availability request fails. Zero remains a valid flow; missing values do not count.
 
+27. **Stage 6 validation and polish.** Added a 30-second timeout for data requests, protection against repeated pagination and a replay/reset race, accessible slider dates, and keyboard inspection of daily hydrograph values. Automated checks cover category boundaries, zero medians, insufficient history, leap years, and numeric versus missing values. Live USGS, responsive-layout, and keyboard checks are recorded as still needed in `02_validation/stage6-validation.md`.
+
 ## Current source of truth
 
 For the complete, current requirements by component, see [00_planning/spec.md](00_planning/spec.md). It retains the basin and API requirements, gage filtering and details, hydrographs, flow calculations and thresholds, data-quality behavior, marker categories, spring playback, upstream/downstream comparison, visual direction, validation cases, and out-of-scope items. This record preserves how those requirements were established; edit the spec when requirements change.
