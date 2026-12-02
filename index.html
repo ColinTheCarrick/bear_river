@@ -136,7 +136,6 @@
     let runoffTimer;
     let runoffRequestRun = 0;
     let comparisonController;
-    let comparisonRun = 0;
     const markerStatusById = new Map();
     const annualStatsCache = new Map();
     const runoffCache = new Map();
@@ -148,24 +147,11 @@
       above: { label: "Well above", color: "#b86d37", badge: "well-above" },
       unavailable: { label: "Unavailable", color: "#767b79", badge: "unavailable" }
     };
-    const STREAM_PATTERNS = [
-      { key: "SOUTH FORK LITTLE BEAR RIVER", pattern: /^(?:SOUTH|S)\s+(?:FORK|FK|F)\s+LITTLE BEAR RIVER\b/ },
-      { key: "LITTLE BEAR RIVER", pattern: /^LITTLE BEAR RIVER\b/ },
-      { key: "EAST FORK BEAR RIVER", pattern: /^(?:EAST|E)\s+(?:FORK|FK|F)\s+BEAR RIVER\b/ },
-      { key: "WEST FORK BEAR RIVER", pattern: /^(?:WEST|W)\s+(?:FORK|FK|F)\s+BEAR RIVER\b/ },
-      { key: "BLACKSMITH FORK", pattern: /^BLACKSMITH FORK\b/ },
-      { key: "SMITHS FORK", pattern: /^SMITHS FORK\b/ },
-      { key: "BEAR RIVER", pattern: /^BEAR RIVER\b/ },
-      { key: "CUB RIVER", pattern: /^CUB RIVER\b/ },
-      { key: "LOGAN RIVER", pattern: /^LOGAN RIVER\b/ },
-      { key: "THOMAS FORK", pattern: /^THOMAS FORK\b/ },
-      { key: "SULPHUR CREEK", pattern: /^SULPHUR CREEK\b/ },
-      { key: "MILL CREEK", pattern: /^MILL CREEK\b/ },
-      { key: "MINK CREEK", pattern: /^MINK CREEK\b/ },
-      { key: "COTTONWOOD CREEK", pattern: /^COTTONWOOD CREEK\b/ },
-      { key: "GEORGETOWN CREEK", pattern: /^GEORGETOWN CREEK\b/ },
-      { key: "PRESTON-WHITNEY CANAL", pattern: /^PRESTON-WHITNEY CANAL\b/ }
-    ];
+    const STREAM_NAMES = [
+      "LITTLE BEAR RIVER", "BLACKSMITH FORK", "SMITHS FORK", "BEAR RIVER", "CUB RIVER",
+      "LOGAN RIVER", "THOMAS FORK", "SULPHUR CREEK", "MILL CREEK", "MINK CREEK",
+      "COTTONWOOD CREEK", "GEORGETOWN CREEK", "PRESTON-WHITNEY CANAL"
+    ].sort((a, b) => b.length - a.length);
     const SVG_NS = "http://www.w3.org/2000/svg";
 
     function escapeHtml(value) {
@@ -644,9 +630,6 @@
       const date = setRunoffDate(index, year);
       runoffMessage.classList.remove("error");
       runoffMessage.textContent = `Loading ${formatDisplayDate(date)}…`;
-      runoffActive = true;
-      runoffStatusById = new Map();
-      refreshMarkerVisuals();
       try {
         const season = await getRunoffSeason(year);
         if (requestRun !== runoffRequestRun || Number(runoffYearSelect.value) !== year) return;
@@ -684,11 +667,9 @@
         return;
       }
       runoffPlayButton.disabled = true;
-      const request = showRunoffDay(Number(runoffSlider.value));
-      const requestRun = runoffRequestRun;
-      await request;
+      await showRunoffDay(Number(runoffSlider.value));
       runoffPlayButton.disabled = false;
-      if (!runoffActive || runoffRequestRun !== requestRun) return;
+      if (!runoffActive) return;
       runoffPlayButton.textContent = "❚❚ Pause";
       runoffTimer = setInterval(() => {
         const next = Number(runoffSlider.value) + 1;
@@ -715,7 +696,7 @@
 
     function streamKey(site) {
       const name = String(site?.name || "").toUpperCase();
-      return STREAM_PATTERNS.find(stream => stream.pattern.test(name))?.key || "";
+      return STREAM_NAMES.find(stream => name.includes(stream)) || "";
     }
 
     function comparisonCandidates() {
@@ -863,10 +844,10 @@
 
       const elapsedDays = Math.round((new Date(`${downstreamPeak.date}T00:00:00Z`) - new Date(`${upstreamPeak.date}T00:00:00Z`)) / 86400000);
       let timing;
-      if (elapsedDays > 0) timing = `The downstream daily peak followed ${elapsedDays} day${elapsedDays === 1 ? "" : "s"} later.`;
+      if (elapsedDays > 0) timing = `The downstream daily maximum occurred ${elapsedDays} day${elapsedDays === 1 ? "" : "s"} later.`;
       else if (elapsedDays === 0) timing = "Both daily peaks occurred on the same date.";
       else timing = `The downstream maximum occurred ${Math.abs(elapsedDays)} day${Math.abs(elapsedDays) === 1 ? "" : "s"} before the upstream maximum; narrow the range to one runoff event.`;
-      document.getElementById("peak-summary").innerHTML = `<strong>${escapeHtml(timing)}</strong>Upstream: ${escapeHtml(formatFlow(upstreamPeak.value))} CFS on ${escapeHtml(upstreamPeak.date)} · Downstream: ${escapeHtml(formatFlow(downstreamPeak.value))} CFS on ${escapeHtml(downstreamPeak.date)}`;
+      document.getElementById("peak-summary").innerHTML = `<strong>${escapeHtml(timing)}</strong>Upstream: ${escapeHtml(formatFlow(upstreamPeak.value))} CFS on ${escapeHtml(upstreamPeak.date)} · Downstream: ${escapeHtml(formatFlow(downstreamPeak.value))} CFS on ${escapeHtml(downstreamPeak.date)}. Maxima may reflect different events; narrow the range to one event before interpreting travel time.`;
       document.getElementById("compare-state").hidden = true;
       document.getElementById("compare-message").textContent = `${streamKey(upstreamSite)} · ${formatDisplayDate(range.start)}–${formatDisplayDate(range.end)} · shared CFS scale`;
       svg.setAttribute("aria-label", `${upstreamSite.name} and ${downstreamSite.name} aligned daily-flow hydrographs`);
@@ -879,38 +860,32 @@
       if (comparisonController) comparisonController.abort();
       comparisonController = new AbortController();
       const controller = comparisonController;
+      const range = { ...activeRange };
       compareButton.disabled = true;
       setCompareState("Loading comparison", "Requesting aligned daily mean flows from USGS.");
       document.getElementById("compare-message").classList.remove("error");
-      const run = ++comparisonRun;
-      const range = { ...activeRange };
       try {
         const [upstreamFeatures, downstreamFeatures] = await Promise.all([
           getComparisonDaily(upstreamSite.id, range),
           getComparisonDaily(downstreamSite.id, range)
         ]);
-        if (controller.signal.aborted || run !== comparisonRun) return;
+        if (controller.signal.aborted) return;
         renderComparison(upstreamSite, downstreamSite, upstreamFeatures, downstreamFeatures, range);
       } catch {
-        if (controller.signal.aborted || run !== comparisonRun) return;
+        if (controller.signal.aborted) return;
         setCompareState("Daily flow unavailable", "The USGS comparison request failed. Press Compare to retry.");
         document.getElementById("compare-message").classList.add("error");
         document.getElementById("compare-message").textContent = "Comparison data unavailable; no zero values were substituted.";
       } finally {
-        if (!controller.signal.aborted && run === comparisonRun) compareButton.disabled = false;
+        if (!controller.signal.aborted) compareButton.disabled = false;
       }
     }
 
     function markComparisonStale() {
       if (comparisonController) comparisonController.abort();
-      comparisonController = undefined;
-      comparisonRun++;
-      document.getElementById("compare-chart").replaceChildren();
-      document.getElementById("compare-message").classList.remove("error");
-      document.getElementById("compare-message").textContent = "The selected pair or date range changed. Press Compare to update both hydrographs.";
-      setCompareState("Comparison needs updating", "Press Compare to load both gages for the selected date range.");
-      document.getElementById("peak-summary").innerHTML = "<strong>Peak timing unavailable</strong>Run the comparison to calculate peak timing.";
-      compareButton.disabled = !compareUpstream.value || !compareDownstream.value;
+      compareButton.disabled = !compareDownstream.value;
+      setCompareState("Comparison needs updating", "Press Compare to load the selected gages and date range.");
+      document.getElementById("peak-summary").innerHTML = "<strong>Peak timing</strong>Press Compare to update the results.";
     }
 
     async function fetchLatestValidFlow(siteId, signal) {
@@ -1313,14 +1288,8 @@
     });
     runoffPlayButton.addEventListener("click", startRunoffPlayback);
     document.getElementById("runoff-reset").addEventListener("click", restoreCurrentMap);
-    compareUpstream.addEventListener("change", () => {
-      updateDownstreamOptions();
-      markComparisonStale();
-    });
-    compareDownstream.addEventListener("change", () => {
-      compareButton.disabled = !compareDownstream.value;
-      markComparisonStale();
-    });
+    compareUpstream.addEventListener("change", () => { updateDownstreamOptions(); markComparisonStale(); });
+    compareDownstream.addEventListener("change", markComparisonStale);
     compareButton.addEventListener("click", loadComparison);
     const rangeSelect = document.getElementById("range-select");
     const customRange = document.getElementById("custom-range");
