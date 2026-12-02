@@ -14,6 +14,7 @@ This is to be an interactive map of USGS stream gages in the Bear River basin, w
 ## Input and Data Handling
 - Restrict date and year controls to supported values. Do not allow a date range whose start is after its end; show a clear message if a requested period has no available data.
 - Only allow gages and years available from the app's data sources. Ignore duplicate gage selections.
+- For a gage comparison, offer downstream candidates only when both gages have valid daily mean discharge on at least one shared date within the selected hydrograph range. Recheck when the upstream gage or date range changes; report a failed availability request separately from no matching data and allow retry.
 - Exclude missing or invalid daily flow values from calculations. Never treat missing data as zero or interpolate it; show gaps in the hydrograph. Report the number of valid days used; if fewer than 300 days are available for a year's mean, show "Insufficient data" and do not show a mean.
 - Treat zero flow as a valid measurement. If a gage has no valid latest reading, show "No valid reading" rather than zero or a stale value.
 - If a historical median is zero, classify zero flow as normal and positive flow as well above normal; if there is not enough historical data to calculate a median, mark the status unavailable.

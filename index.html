@@ -120,6 +120,13 @@
     const compareUpstream = document.getElementById("compare-upstream");
     const compareDownstream = document.getElementById("compare-downstream");
     const compareButton = document.getElementById("compare-button");
+    const retryAvailability = document.createElement("button");
+    retryAvailability.id = "retry-availability";
+    retryAvailability.type = "button";
+    retryAvailability.className = "secondary-button";
+    retryAvailability.textContent = "Retry availability";
+    retryAvailability.hidden = true;
+    document.getElementById("compare-message").after(retryAvailability);
     let boundaryLayer;
     let allSites = [];
     let recentIds = new Set();
@@ -136,10 +143,12 @@
     let runoffTimer;
     let runoffRequestRun = 0;
     let comparisonController;
+    let downstreamRequestRun = 0;
     const markerStatusById = new Map();
     const annualStatsCache = new Map();
     const runoffCache = new Map();
     const comparisonDailyCache = new Map();
+    const basinComparisonCache = new Map();
     const MIN_NORMAL_SAMPLES = 5;
     const STATUS_META = {
       below: { label: "Well below", color: "#6f4e78", badge: "well-below" },
@@ -710,30 +719,74 @@
       const candidates = [];
       for (const sites of grouped.values()) {
         sites.sort((a, b) => a.drainageArea - b.drainageArea);
-        if (sites.length > 1) candidates.push(...sites.slice(0, -1));
+        const largestArea = sites.at(-1)?.drainageArea;
+        candidates.push(...sites.filter(site => site.drainageArea < largestArea));
       }
       return candidates.sort((a, b) => streamKey(a).localeCompare(streamKey(b)) || a.drainageArea - b.drainageArea);
     }
 
-    function updateDownstreamOptions(preferredId = "") {
+    async function updateDownstreamOptions(preferredId = "") {
+      const run = ++downstreamRequestRun;
       const upstream = allSites.find(site => site.id === compareUpstream.value);
+      const range = { ...activeRange };
       compareDownstream.replaceChildren();
+      compareDownstream.disabled = true;
+      compareButton.disabled = true;
       if (!upstream) {
         compareDownstream.appendChild(new Option("Select upstream first", ""));
-        compareDownstream.disabled = true;
-        compareButton.disabled = true;
         return;
       }
       const stream = streamKey(upstream);
-      const downstreamSites = allSites
+      const message = document.getElementById("compare-message");
+      message.classList.remove("error");
+      retryAvailability.hidden = true;
+      message.textContent = "Checking daily-flow availability for both gages…";
+      compareDownstream.appendChild(new Option("Checking daily-flow availability…", ""));
+      const candidates = allSites
         .filter(site => site.id !== upstream.id && streamKey(site) === stream && Number.isFinite(site.drainageArea) && site.drainageArea > upstream.drainageArea)
         .sort((a, b) => a.drainageArea - b.drainageArea);
+      try {
+      const bySite = await getBasinComparisonDaily(range);
+      if (run !== downstreamRequestRun) return;
+      const upstreamDates = normalizeDailyFeatures(bySite.get(upstream.id) || [], range);
+      const downstreamSites = candidates.filter(site => {
+        const values = normalizeDailyFeatures(bySite.get(site.id) || [], range);
+        return [...values.keys()].some(date => upstreamDates.has(date));
+      });
+      compareDownstream.replaceChildren();
       for (const site of downstreamSites) compareDownstream.appendChild(new Option(`${site.number} — ${site.name}`, site.id));
       const preferred = downstreamSites.find(site => site.id === preferredId);
       if (preferred) compareDownstream.value = preferred.id;
       compareDownstream.disabled = downstreamSites.length === 0;
       compareButton.disabled = downstreamSites.length === 0;
-      if (!downstreamSites.length) compareDownstream.appendChild(new Option("No downstream match", ""));
+      if (!downstreamSites.length) compareDownstream.appendChild(new Option("No matching daily-flow dates", ""));
+      message.textContent = !upstreamDates.size ? "The upstream gage has no daily flow in this range. Choose another gage or date range." : downstreamSites.length ? "Options share at least one valid daily-flow date with the upstream gage. River order is estimated from drainage area; verify on the map." : "No downstream gage has a valid daily value on the same date in this range.";
+      } catch {
+        if (run !== downstreamRequestRun) return;
+        compareDownstream.replaceChildren(new Option("Availability unavailable", ""));
+        message.classList.add("error");
+        message.textContent = "USGS availability could not be checked. Use Retry availability below.";
+        document.getElementById("retry-availability").hidden = false;
+      }
+    }
+
+    async function getBasinComparisonDaily(range) {
+      const key = `${dateKey(range.start)}|${dateKey(range.end)}`;
+      if (!basinComparisonCache.has(key)) {
+        const request = fetchFeatureCollection(buildBasinDailyUrl(range)).then(result => {
+          const bySite = new Map();
+          for (const feature of result.features) {
+            const siteId = feature.properties?.monitoring_location_id;
+            if (!siteId) continue;
+            if (!bySite.has(siteId)) bySite.set(siteId, []);
+            bySite.get(siteId).push(feature);
+          }
+          for (const [siteId, features] of bySite) comparisonDailyCache.set(comparisonCacheKey(siteId, range), Promise.resolve(features));
+          return bySite;
+        }).catch(error => { basinComparisonCache.delete(key); throw error; });
+        basinComparisonCache.set(key, request);
+      }
+      return basinComparisonCache.get(key);
     }
 
     function initializeComparisonControls() {
@@ -849,14 +902,14 @@
       else timing = `The downstream maximum occurred ${Math.abs(elapsedDays)} day${Math.abs(elapsedDays) === 1 ? "" : "s"} before the upstream maximum; narrow the range to one runoff event.`;
       document.getElementById("peak-summary").innerHTML = `<strong>${escapeHtml(timing)}</strong>Upstream: ${escapeHtml(formatFlow(upstreamPeak.value))} CFS on ${escapeHtml(upstreamPeak.date)} · Downstream: ${escapeHtml(formatFlow(downstreamPeak.value))} CFS on ${escapeHtml(downstreamPeak.date)}. Maxima may reflect different events; narrow the range to one event before interpreting travel time.`;
       document.getElementById("compare-state").hidden = true;
-      document.getElementById("compare-message").textContent = `${streamKey(upstreamSite)} · ${formatDisplayDate(range.start)}–${formatDisplayDate(range.end)} · shared CFS scale`;
+      document.getElementById("compare-message").textContent = `${streamKey(upstreamSite)} · ${formatDisplayDate(range.start)}–${formatDisplayDate(range.end)} · shared CFS scale. Order is estimated from drainage area; verify on the map.`;
       svg.setAttribute("aria-label", `${upstreamSite.name} and ${downstreamSite.name} aligned daily-flow hydrographs`);
     }
 
     async function loadComparison() {
       const upstreamSite = allSites.find(site => site.id === compareUpstream.value);
       const downstreamSite = allSites.find(site => site.id === compareDownstream.value);
-      if (!upstreamSite || !downstreamSite || upstreamSite.id === downstreamSite.id || streamKey(upstreamSite) !== streamKey(downstreamSite)) return;
+      if (!upstreamSite || !downstreamSite || upstreamSite.id === downstreamSite.id || streamKey(upstreamSite) !== streamKey(downstreamSite) || !Number.isFinite(upstreamSite.drainageArea) || !Number.isFinite(downstreamSite.drainageArea) || downstreamSite.drainageArea <= upstreamSite.drainageArea) return;
       if (comparisonController) comparisonController.abort();
       comparisonController = new AbortController();
       const controller = comparisonController;
@@ -1290,6 +1343,7 @@
     document.getElementById("runoff-reset").addEventListener("click", restoreCurrentMap);
     compareUpstream.addEventListener("change", () => { updateDownstreamOptions(); markComparisonStale(); });
     compareDownstream.addEventListener("change", markComparisonStale);
+    retryAvailability.addEventListener("click", () => updateDownstreamOptions());
     compareButton.addEventListener("click", loadComparison);
     const rangeSelect = document.getElementById("range-select");
     const customRange = document.getElementById("custom-range");
@@ -1313,6 +1367,7 @@
         const site = allSites.find(candidate => candidate.id === selectedId);
         if (site) loadSelectedSiteData(site, activeRange);
         markComparisonStale();
+        updateDownstreamOptions(compareDownstream.value);
       }
     });
 
@@ -1341,6 +1396,7 @@
       const site = allSites.find(candidate => candidate.id === selectedId);
       if (site) loadSelectedSiteData(site, activeRange);
       markComparisonStale();
+      updateDownstreamOptions(compareDownstream.value);
     });
 
     document.getElementById("flow-chart").addEventListener("pointermove", handleChartPointer);

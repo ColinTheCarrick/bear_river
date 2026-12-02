@@ -1,0 +1,5 @@
+2026/12/01-17:30:41.551 7b84 Creating DB C:\Users\coliw\OneDrive\Documents\270_work\bear_river\03_output\edge_stage5_debug_profile\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/12/01-17:30:41.581 7b84 Reusing MANIFEST C:\Users\coliw\OneDrive\Documents\270_work\bear_river\03_output\edge_stage5_debug_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/12/01-17:30:41.983 4d9c Level-0 table #5: started
+2026/12/01-17:30:41.989 4d9c Level-0 table #5: 683273 bytes OK
+2026/12/01-17:30:41.993 4d9c Delete type=0 #3
